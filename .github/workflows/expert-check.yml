@@ -1,0 +1,56 @@
+name: Expertworkflow controleren
+
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  expert-security-check:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Repository ophalen
+        uses: actions/checkout@v4
+
+      - name: Bash-syntax
+        run: bash -n scripts/mikisworkflow-expert.sh
+
+      - name: Git-diffcontrole
+        run: git diff --check
+
+      - name: Geheimencontrole
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          if grep -RInE \
+            '(sk-[A-Za-z0-9_-]{20,}|cfut_[A-Za-z0-9_-]{20,}|BEGIN (RSA|OPENSSH|EC) PRIVATE KEY)' \
+            . \
+            --exclude-dir=.git
+          then
+            echo "::error::Mogelijk geheim gevonden."
+            exit 1
+          fi
+
+      - name: Vereiste hardening controleren
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+
+          file="scripts/mikisworkflow-expert.sh"
+
+          grep -q 'umask 077' "$file"
+          grep -q 'IsolateSOCKSAuth' "$file"
+          grep -q 'SafeSocks 1' "$file"
+          grep -q 'TestSocks 1' "$file"
+          grep -q 'ClientRejectInternalAddresses 1' "$file"
+          grep -q 'MAX_POGINGEN' "$file"
